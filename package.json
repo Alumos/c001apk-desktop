@@ -1,7 +1,7 @@
 {
   "name": "c001apk-desktop",
   "private": true,
-  "version": "1.35.0",
+  "version": "1.0.0",
   "description": "基于 Tauri 2、Vue 3 和 Rust 的非官方酷安桌面客户端（c001apk 协议翻新版）",
   "author": "c001apk-desktop contributors",
   "license": "MIT",

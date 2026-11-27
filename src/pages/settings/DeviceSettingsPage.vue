@@ -30,7 +30,7 @@
             <span class="status-key">型号 / Build</span>
             <span class="status-value">{{ settingsStore.automaticDeviceProfile.model }} / {{ settingsStore.automaticDeviceProfile.build }}</span>
           </div>
-          <p class="tray-tip">从本人最近动态、评论识别手机及系统信息，不代表最近登录设备；无可用记录时使用 iPhone 18 Pro Max 兼容模板。数盟设备 ID 仍使用下方保存的配置。</p>
+          <p class="tray-tip">从本人最近动态、评论识别 Android 手机及系统信息，不代表最近登录设备；无可用记录时使用 Android 16 兼容模板。数盟设备 ID 仍使用下方保存的配置。</p>
           <details>
             <summary class="row-sub">查看自动 User-Agent</summary>
             <code class="native-ua">{{ settingsStore.automaticDeviceProfile.userAgent }}</code>
@@ -174,7 +174,7 @@
       <div class="setting-row">
         <div class="row-info">
           <span class="row-label">启用自定义设备信息</span>
-          <span class="row-sub">自定义请求头中的机型、版本与系统信息；关闭后手机优先使用本机信息，桌面端自动识别账号历史手机，无记录时使用 iPhone 18 Pro Max 模板</span>
+          <span class="row-sub">自定义请求头中的机型、版本与系统信息；关闭后手机优先使用本机信息，桌面端自动识别账号历史 Android 手机，无记录时使用 Android 16 兼容模板</span>
         </div>
         <AppSwitch v-model="settingsStore.settings.deviceFingerprint.customFingerprint" />
       </div>

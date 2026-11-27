@@ -11,30 +11,34 @@ export interface AccountDeviceProfile {
   dateline: number;
 }
 
-// 型号来自随包 AppleDB 表；系统为兼容模板，Build 不伪装成真实设备构建号。
+// 酷安 API 网关会拦截非 Android Dalvik UA（直接返回 HTTP 403 空响应），
+// 桌面端兜底模板统一使用与 Rust 端 COMPATIBILITY_UA 一致的 Android 16 指纹。
 export const fallbackAccountDevice: AccountDeviceProfile = {
-  manufacturer: 'Apple', brand: 'Apple', model: 'iPhone19,7', build: 'compatibility',
-  userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) (#Build; Apple; iPhone19,7; compatibility; 27.0) +CoolMarket/16.7.0-2610291-universal CoolapkDesktopFallback',
-  label: 'iPhone 18 Pro Max', source: 'fallback', dateline: 0,
+  manufacturer: 'Xiaomi',
+  brand: 'Redmi',
+  model: '23113RKC6C',
+  build: 'AQ3A.250226.002',
+  sdkInt: '36',
+  userAgent: 'Dalvik/2.1.0 (Linux; U; Android 16; 23113RKC6C Build/AQ3A.250226.002) (#Build; Redmi; 23113RKC6C; AQ3A.250226.002; 16) +CoolMarket/16.7.0-2610291-universal',
+  label: 'Redmi K70 (兼容模板)',
+  source: 'fallback',
+  dateline: 0,
 };
 
 const androidSdks: Record<string, string> = { '10': '29', '11': '30', '12': '31', '12.1': '32', '13': '33', '14': '34', '15': '35', '16': '36', '17': '37' };
 
-/** 只接受包含机型、系统和构建号的手机 UA，网页 UA 与桌面兜底记录不能作为识别依据。 */
+/** 只接受包含机型、系统和构建号的 Android Dalvik UA，网页 UA、Apple Mozilla UA 与桌面兜底记录不能作为识别依据。 */
 export function parseAccountDevice(userAgent: unknown, dateline = 0): AccountDeviceProfile | null {
   if (typeof userAgent !== 'string' || userAgent.length > 2048 || /[\r\n\x00]/.test(userAgent) || /CoolapkDesktop(?:Fallback|Auto)/i.test(userAgent)) return null;
+  if (!userAgent.startsWith('Dalvik/')) return null;
   const metadata = userAgent.match(/\(#Build;\s*([^)]*)\)/)?.[1]?.split(';').map(value => value.trim());
   const android = userAgent.match(/Android ([\d.]+);\s*([^;()]+?) Build\/([^\s)]+)/);
-  const apple = userAgent.match(/CPU (?:iPhone )?OS ([\d_]+) like Mac OS X/);
   const brand = metadata?.[0] || '';
   const model = metadata?.[1] || android?.[2]?.trim() || '';
   const build = metadata?.[2] || android?.[3] || '';
   if (!model || !build || model.length > 80 || build.length > 120 || /[;\r\n]/.test(model + build)) return null;
-  // 旧版桌面兼容模板不是用户实际手机，避免把客户端自身记录再次识别为手机。
+  // 旧版/新版桌面兼容模板不是用户实际手机，避免把客户端自身记录再次识别为手机。
   if (model === '23113RKC6C' && build === 'AQ3A.250226.002' && (userAgent.includes('+CoolMarket/16.2.0-2604201-universal') || userAgent.includes('+CoolMarket/16.7.0-2610291-universal'))) return null;
-  if (apple && /^(iPhone|iPad|iPod)\d+,\d+$/.test(model)) {
-    return { manufacturer: 'Apple', brand: 'Apple', model, build, userAgent, label: model, source: 'history', dateline };
-  }
   if (!android || !brand || /windows|macintosh|x86_64|emulator/i.test(userAgent)) return null;
   return { manufacturer: /^(redmi|poco|xiaomi)$/i.test(brand) ? 'Xiaomi' : brand, brand, model, build, userAgent, sdkInt: androidSdks[android[1]], label: `${brand} ${model}`, source: 'history', dateline };
 }

@@ -142,6 +142,21 @@ async function setupDeepLinkHandling() {
   }
 }
 
+async function ensureShuzilmDeviceId() {
+  if (settingsStore.settings.deviceFingerprint.deviceId?.trim()) return;
+  try {
+    const res = await CoolapkTauriAPI.registerShuzilmDeviceId();
+    const id = String(res?.data?.deviceId || '').trim();
+    if (!id || settingsStore.settings.deviceFingerprint.deviceId?.trim()) return;
+    settingsStore.settings.deviceFingerprint.deviceId = id;
+    await settingsStore.syncDeviceProfile(settingsStore.settings);
+    await settingsStore.flushSettings();
+    logDiagnostic('info', 'device', 'shuzilm_auto_registered');
+  } catch (err) {
+    console.warn('启动时自动获取数盟设备 ID 失败，可稍后在设置页手动重试:', err);
+  }
+}
+
 async function bootstrap() {
   await initializeAndroidSafeArea();
   await settingsStore.initializeSettings();
@@ -150,6 +165,8 @@ async function bootstrap() {
   app.mount('#app');
   // 设置文件在应用挂载前读取；缩放等依赖 #app 的外观设置需在挂载后再应用一次。
   settingsStore.applyAppearance();
+  // 参考 c001apk 启动流程：未配置数盟设备 ID 时后台自动注册并持久化，不阻塞首屏渲染。
+  void ensureShuzilmDeviceId();
   await setupDeepLinkHandling();
   logDiagnostic('info', 'app', 'ready');
   const readyAt = Date.now();

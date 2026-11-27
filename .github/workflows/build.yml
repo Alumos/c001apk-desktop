@@ -25,21 +25,11 @@ env:
   VITE_BUILD_COMMIT: ${{ github.sha }}
 
 jobs:
-  # ─── 前端检查矩阵 ───
+  # ─── 前端单次安装并完成单测 / 类型检查 / 产物构建（复用到 5 个桌面构建任务） ───
   frontend-tests:
-    name: ${{ matrix.name }}
+    name: 前端检查与构建
     runs-on: ubuntu-22.04
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: 前端单元测试
-            task: unit
-          - name: 前端类型检查
-            task: typecheck
-          - name: 前端构建检查
-            task: build
     steps:
       - uses: actions/checkout@v5
 
@@ -49,22 +39,41 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: 缓存 node_modules
+        id: npm-cache
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+
       - name: 安装前端依赖
+        if: steps.npm-cache.outputs.cache-hit != 'true'
         run: npm ci --no-audit --no-fund
 
       - name: 运行单元测试
-        if: matrix.task == 'unit'
         run: npm test
 
       - name: 运行类型检查
-        if: matrix.task == 'typecheck'
         run: npm run typecheck
 
-      - name: 前端构建
-        if: matrix.task == 'build'
+      - name: 同步标签版本号
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        shell: bash
+        run: npm run version:set -- ${GITHUB_REF_NAME#v}
+
+      - name: 构建前端
         run: npm run build
 
-  # ─── Rust 三端检查与单元测试 ───
+      - name: 上传前端构建产物（供桌面端矩阵复用）
+        if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: frontend-dist
+          path: dist
+          retention-days: 1
+          if-no-files-found: error
+
+  # ─── Rust 三端检查与单元测试（无需重复构建前端，并预热 Cargo 缓存） ───
   rust-tests:
     name: Rust 测试 (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
@@ -85,36 +94,30 @@ jobs:
       - name: 安装 Rust
         uses: dtolnay/rust-toolchain@stable
 
-      - name: 缓存 Rust
+      - name: 缓存 Rust（与发布任务共享 Cargo 缓存键）
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          shared-key: tauri-${{ matrix.os }}-native
+          cache-on-failure: true
 
       - name: 安装 Linux 依赖
         if: matrix.os == 'ubuntu-22.04'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev
 
-      - name: 安装 Node.js
-        uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: npm
+      - name: 准备 Tauri 占位前端目录
+        shell: bash
+        run: mkdir -p dist && printf '<!doctype html>\n' > dist/index.html
 
-      - name: 安装前端依赖
-        run: npm ci --no-audit --no-fund
-
-      - name: 构建前端
-        run: npm run build
-
-      - name: Rust 类型与编译检查
-        working-directory: src-tauri
-        run: cargo check
-
-      - name: Rust 测试
+      - name: Rust 单元测试
         working-directory: src-tauri
         run: cargo test --lib
+
+      - name: Rust 二进制入口检查
+        working-directory: src-tauri
+        run: cargo check --bins
 
       - name: 更新助手替换与回滚测试
         if: runner.os != 'Windows'
@@ -123,6 +126,7 @@ jobs:
   # ─── 桌面端全平台构建与 Release 发布（Tag 推送 / 手动触发） ───
   build:
     name: ${{ matrix.name }}
+    needs: frontend-tests
     if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 60
@@ -158,40 +162,51 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: 复用已构建的前端产物
+        uses: actions/download-artifact@v7
+        with:
+          name: frontend-dist
+          path: dist
+
       - name: 安装 Node.js
         uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
 
+      - name: 缓存 node_modules
+        id: npm-cache
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+
+      - name: 安装前端依赖
+        if: steps.npm-cache.outputs.cache-hit != 'true'
+        run: npm ci --no-audit --no-fund
+
       - name: 安装 Rust
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.rustTargets }}
 
-      - name: 缓存 Rust
+      - name: 缓存 Rust（跨版本复用编译依赖）
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-          key: release-${{ matrix.rustTargets || 'native' }}
+          shared-key: tauri-${{ matrix.platform }}-${{ matrix.rustTargets || 'native' }}
           cache-on-failure: true
 
       - name: 安装 Linux 依赖
         if: matrix.platform == 'ubuntu-22.04'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf rpm squashfs-tools
-
-      - name: 安装前端依赖
-        run: npm ci --no-audit --no-fund
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf rpm squashfs-tools
 
       - name: 同步标签版本号
         if: ${{ startsWith(github.ref, 'refs/tags/v') }}
         shell: bash
         run: npm run version:set -- ${GITHUB_REF_NAME#v}
-
-      - name: 构建前端
-        run: npm run build
 
       - name: 设置 CI 包名并复用已构建的前端
         shell: bash
@@ -226,12 +241,10 @@ jobs:
           releaseBody: |
             ## c001apk-desktop ${{ github.ref_name }}
 
-            以 `coolapk-desktop` 桌面框架为基底，融合 `c001apk` 协议与核心能力翻新维护的酷安桌面客户端初版。
-
-            ### 核心特性与优化
-            - **协议与身份层升级**：同步酷安 `16.7.0 / 2610291` 协议与动态 `app_code` Token V3 签名；内置纯 Rust 数盟设备 ID 自动注册（设置 → 设备信息一键获取）与作用域化 `SESSID` 会话管理。
-            - **软件 APK 下载重构**：改为两阶段下载（无重定向解析 `/v6/apk/download` 真实 CDN 直链 + 无私有头干净 CDN 传输），支持非二进制/ZIP 魔数校验、416 断点自动重下、直链复制、历史版本下载与真实应用关注。
-            - **文章显示重构**：新增 `www.coolapk.com/feed/{id}` 公开文章接口兜底；全新结构化图文阅读器（题图、有序图文混排、图注、外链卡片、统一大图画廊与 Markdown 一键复制）及酷安 Markdown 渲染引擎（代码块复制、GFM 表格、引用、任务列表）。
+            ### 本次更新修复与优化
+            - **修复启动全平台 HTTP 403 空响应无法加载内容的问题**：酷安 API 网关会拦截 `Mozilla/5.0 (Macintosh / iPhone)` 等非 Android UA。现将 macOS 默认检测与桌面端兜底设备模板统一改为标准 Android 16 Dalvik UA（无需登录即可正常浏览首页、动态、文章与下载软件），并过滤历史记录中的 Apple Mozilla UA。
+            - **启动自动注册数盟设备 ID**：参照 `c001apk` 启动流程，首次启动未配置数盟设备 ID 时在后台自动注册并持久化，无需手动配置。
+            - **CI 构建缓存优化**：合并前端检查并跨平台复用前端产物、`node_modules` 缓存、Rust 跨任务共享缓存及 ThinLTO，显著缩短构建耗时。
 
             ### 安装包说明
             - **Windows**：`-setup.exe`（安装版）/ `-portable.exe`（单文件便携版），提供 x64 与 ARM64

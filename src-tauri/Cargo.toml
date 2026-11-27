@@ -5,7 +5,7 @@ description = "基于 Tauri 2、Vue 3 和 Rust 的非官方酷安桌面客户端
 authors = ["c001apk-desktop contributors"]
 edition = "2024"
 license = "MIT"
-repository = "https://github.com/c001apk-desktop/c001apk-desktop"
+repository = "https://github.com/Alumos/c001apk-desktop"
 
 [lib]
 name = "c001apk_desktop_lib"
@@ -91,5 +91,4 @@ custom-protocol = ["tauri/custom-protocol"]
 
 [profile.release]
 strip = true
-lto = true
-codegen-units = 1
+lto = "thin"

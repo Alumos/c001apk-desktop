@@ -2,7 +2,7 @@
 use super::client::DeviceProfile;
 
 pub const COMPATIBILITY_UA: &str = "Dalvik/2.1.0 (Linux; U; Android 16; 23113RKC6C Build/AQ3A.250226.002) (#Build; Redmi; 23113RKC6C; AQ3A.250226.002; 16) +CoolMarket/16.7.0-2610291-universal";
-#[cfg(any(target_os = "android", target_os = "ios", target_os = "macos", test))]
+#[cfg(any(target_os = "android", target_os = "ios", test))]
 const APP_SUFFIX: &str = " +CoolMarket/16.7.0-2610291-universal";
 
 #[cfg(any(target_os = "android", test))]
@@ -33,7 +33,7 @@ fn android_profile(
     })
 }
 
-#[cfg(any(target_os = "ios", target_os = "macos", test))]
+#[cfg(any(target_os = "ios", test))]
 fn apple_profile(platform: &str, model: &str, version: &str, build: &str) -> Option<DeviceProfile> {
     if model.is_empty() || version.is_empty() || build.is_empty() {
         return None;
@@ -100,7 +100,7 @@ pub fn detect() -> DeviceProfile {
     profile.unwrap_or_default()
 }
 
-#[cfg(any(target_os = "ios", target_os = "macos"))]
+#[cfg(target_os = "ios")]
 fn sysctl_string(name: &std::ffi::CStr) -> Option<String> {
     use std::ffi::{c_char, c_int, c_void};
     unsafe extern "C" {
@@ -148,18 +148,6 @@ fn sysctl_string(name: &std::ffi::CStr) -> Option<String> {
     }
 }
 
-#[cfg(target_os = "macos")]
-pub fn detect() -> DeviceProfile {
-    let profile = sysctl_string(c"hw.model")
-        .zip(sysctl_string(c"kern.osproductversion"))
-        .zip(sysctl_string(c"kern.osversion"))
-        .and_then(|((model, version), build)| apple_profile("macos", &model, &version, &build));
-    if profile.is_none() {
-        log::warn!("device.native_detection_failed platform=macos; using compatibility profile");
-    }
-    profile.unwrap_or_default()
-}
-
 #[cfg(target_os = "ios")]
 pub fn detect() -> DeviceProfile {
     use objc2::{
@@ -191,7 +179,9 @@ pub fn detect() -> DeviceProfile {
     profile.unwrap_or_default()
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "macos")))]
+// 桌面端（含 macOS、Windows、Linux）统一返回空配置以回退到 Android 16 Dalvik 兼容模板。
+// 酷安 API 网关会拦截 Mozilla/5.0 (Macintosh; ...) 等桌面 UA 并直接返回 HTTP 403 空响应。
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn detect() -> DeviceProfile {
     DeviceProfile::default()
 }
@@ -224,5 +214,12 @@ mod tests {
             assert!(profile.user_agent.unwrap().contains(system));
         }
         assert!(apple_profile("ios", "arm64", "18.0", "build").is_none());
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[test]
+    fn desktop_platforms_use_android_compatibility_profile() {
+        let profile = detect();
+        assert!(profile.user_agent.is_none());
+        assert!(profile.model.is_none());
     }
 }

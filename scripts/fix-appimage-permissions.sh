@@ -26,5 +26,5 @@ mkdir verify
 cd verify
 ../fixed.AppImage --appimage-extract >/dev/null
 test "$(stat -c '%a' squashfs-root/AppRun.wrapped)" = 755
-test -x squashfs-root/usr/bin/coolapk_desktop
+test -x squashfs-root/usr/bin/c001apk_desktop
 mv ../fixed.AppImage "$appimage"

@@ -3,7 +3,7 @@ import type { UpdateChannel } from '../types/settings';
 import { getPlatformInfo, type PlatformInfo } from './platform';
 
 export { APP_VERSION };
-const RELEASES_URL = 'https://api.github.com/repos/daimiaopeng/coolapk-desktop/releases';
+const RELEASES_URL = 'https://api.github.com/repos/Alumos/c001apk-desktop/releases';
 
 export type UpdateInfo = {
   hasNew: boolean;
@@ -33,7 +33,7 @@ export function isUpdateAssetCompatible(
   packageType: UpdatePackageType
 ): boolean {
   if (platform.os === 'macos' || platform.os === 'linux') {
-    if (!versionFromAssetName(name) || !/^coolapk-desktop[-_]/i.test(name)) return false;
+    if (!versionFromAssetName(name) || !/^(?:c001apk|coolapk)-desktop[-_]/i.test(name)) return false;
     const archPattern = platform.arch === 'aarch64'
       ? /(?:^|[-_.])(?:arm64|aarch64)(?=[-_.]|$)/i
       : platform.arch === 'x86_64'
@@ -309,7 +309,7 @@ export async function checkLatestRelease(
     latestVersion: tagName || '最新发布',
     releaseNotes,
     publishedAt,
-    downloadUrl: notesRelease?.html_url || 'https://github.com/daimiaopeng/coolapk-desktop/releases',
+    downloadUrl: notesRelease?.html_url || 'https://github.com/Alumos/c001apk-desktop/releases',
     installerUrl,
     installerName: selectedAsset?.name,
     packageType,
@@ -317,7 +317,7 @@ export async function checkLatestRelease(
 }
 
 export function versionFromAssetName(name: string) {
-  const desktopMatch = name.match(/^coolapk-desktop[_-](v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)(?:_(?:x64|amd64|x86_64|arm64|aarch64)|-\d+\.(?:x86_64|aarch64))/i);
+  const desktopMatch = name.match(/^(?:c001apk|coolapk)-desktop[_-](v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)(?:_(?:x64|amd64|x86_64|arm64|aarch64)|-\d+\.(?:x86_64|aarch64))/i);
   if (desktopMatch) return normalizeVersion(desktopMatch[1]) || undefined;
   const androidMatch = name.match(/^coolapk-(v?.+)-android-(?:arm64|aarch64)(?:-\d+-\d+)?\.apk$/i);
   if (androidMatch) return normalizeVersion(androidMatch[1]) || undefined;

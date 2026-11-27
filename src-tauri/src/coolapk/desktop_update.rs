@@ -2,10 +2,15 @@
 
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 fn package_version(name: &str) -> Option<semver::Version> {
-    let value = if let Some(rest) = name.strip_prefix("coolapk-desktop_") {
+    let value = if let Some(rest) = name
+        .strip_prefix("c001apk-desktop_")
+        .or_else(|| name.strip_prefix("coolapk-desktop_"))
+    {
         rest.split_once('_')?.0
     } else {
-        let rest = name.strip_prefix("coolapk-desktop-")?;
+        let rest = name
+            .strip_prefix("c001apk-desktop-")
+            .or_else(|| name.strip_prefix("coolapk-desktop-"))?;
         let end = rest.find(".x86_64").or_else(|| rest.find(".aarch64"))?;
         rest[..end].rsplit_once('-')?.0
     };
@@ -178,7 +183,10 @@ mod native {
                     .arg(&executable),
             ) {
                 if owner.lines().any(|line| {
-                    line.starts_with("coolapk-desktop: ") || line.starts_with("coolapk-desktop:")
+                    line.starts_with("c001apk-desktop: ")
+                        || line.starts_with("c001apk-desktop:")
+                        || line.starts_with("coolapk-desktop: ")
+                        || line.starts_with("coolapk-desktop:")
                 }) {
                     return "deb";
                 }
@@ -188,7 +196,7 @@ mod native {
                     .args(["-qf", "--queryformat", "%{NAME}"])
                     .arg(&executable),
             )
-            .is_ok_and(|owner| owner == "coolapk-desktop")
+            .is_ok_and(|owner| owner == "c001apk-desktop" || owner == "coolapk-desktop")
             {
                 return "rpm";
             }
@@ -366,7 +374,11 @@ mod native {
             _ => "unknown",
         };
         let system_version = super::system_package_version(expected_version, kind);
-        if metadata != ["coolapk-desktop", system_version.as_str(), arch] {
+        if (metadata.first().map(String::as_str) != Some("c001apk-desktop")
+            && metadata.first().map(String::as_str) != Some("coolapk-desktop"))
+            || metadata.get(1).map(String::as_str) != Some(system_version.as_str())
+            || metadata.get(2).map(String::as_str) != Some(arch)
+        {
             return Err("安装包的名称、版本或架构与当前更新不一致".to_string());
         }
         let mut install = system_command("/usr/bin/pkexec");
